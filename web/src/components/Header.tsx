@@ -9,7 +9,7 @@ import { useProjectsList } from '../hooks';
 
 export function Header() {
   const me = useMe();
-  const { setMe } = useAuth();
+  const { setMe, instance } = useAuth();
   const nav = useNavigate();
   const projects = useProjectsList();
 
@@ -65,6 +65,11 @@ export function Header() {
               className="menu-item"
               onClick={async () => {
                 await api.post('/auth/logout');
+                // With single sign-on, sign out of the identity provider too.
+                if (instance?.auth.logout_url) {
+                  window.location.href = instance.auth.logout_url;
+                  return;
+                }
                 setMe(null);
                 nav('/login');
               }}

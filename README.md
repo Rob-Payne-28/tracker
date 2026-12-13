@@ -96,6 +96,8 @@ All configuration is through environment variables:
 | `WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private, loopback or link-local addresses (blocked by default to prevent SSRF) |
 | `MAX_STREAMS_PER_USER` | `20` | Maximum number of simultaneous live-update connections per user |
 | `MAX_PENDING_UPLOADS` | `50` | Maximum uploads per user waiting to be attached to a comment |
+| `AUTH_PROXY_ENABLED` … | `false` | Single sign-on through Traefik `forwardAuth` (Authelia, Authentik, oauth2-proxy). See [docs/traefik.md](docs/traefik.md) |
+| `AUTH_LOCAL_LOGIN` | `true` | Set to `false` for SSO-only deployments |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `silent` |
 
 ## API

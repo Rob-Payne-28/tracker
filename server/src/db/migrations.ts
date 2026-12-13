@@ -278,4 +278,8 @@ CREATE TABLE reviews (
 );
 CREATE INDEX reviews_story ON reviews(story_id);
 `,
+  /* 2: external identities for reverse-proxy single sign-on */ `
+ALTER TABLE users ADD COLUMN external_id TEXT;
+CREATE UNIQUE INDEX users_external_id ON users(external_id) WHERE external_id IS NOT NULL;
+`,
 ];

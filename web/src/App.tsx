@@ -16,6 +16,7 @@ export interface Instance {
   signup_allowed: boolean;
   needs_setup: boolean;
   email_enabled: boolean;
+  auth: { local_login: boolean; proxy: boolean; logout_url: string | null };
 }
 
 interface AuthCtx {

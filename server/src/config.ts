@@ -1,9 +1,30 @@
 import path from 'node:path';
+import { parseCidr } from './lib/net.js';
 
 function bool(v: string | undefined, def: boolean): boolean {
   if (v === undefined || v === '') return def;
   return ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
 }
+
+/** Single sign-on through a reverse proxy (Traefik forwardAuth + Authelia/Authentik/oauth2-proxy). */
+export interface AuthProxyConfig {
+  enabled: boolean;
+  /** CIDRs/addresses of the proxy. Identity headers from any other peer are ignored. */
+  trustedProxies: string[];
+  userHeader: string;
+  emailHeader: string;
+  nameHeader: string;
+  groupsHeader: string;
+  groupsSeparator: string;
+  /** Create accounts for unknown users on first sign-in. */
+  autoCreate: boolean;
+  /** Members of any of these groups are administrators (synced on every request). Empty = not managed. */
+  adminGroups: string[];
+  /** Where "Sign out" sends the browser (the identity provider's logout endpoint). */
+  logoutUrl: string | null;
+}
+
+const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 export interface Config {
   port: number;
@@ -26,6 +47,9 @@ export interface Config {
   maxStreamsPerUser: number;
   /** Maximum uploads per user not yet attached to a comment (they expire after 24h). */
   maxPendingUploads: number;
+  /** Allow email/password sign-in, sign-up and password reset. Turn off for SSO-only deployments. */
+  localLogin: boolean;
+  authProxy: AuthProxyConfig;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -49,7 +73,21 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     webhookAllowPrivate: bool(env.WEBHOOK_ALLOW_PRIVATE, false),
     maxStreamsPerUser: Number(env.MAX_STREAMS_PER_USER ?? 20),
     maxPendingUploads: Number(env.MAX_PENDING_UPLOADS ?? 50),
+    localLogin: bool(env.AUTH_LOCAL_LOGIN, true),
     ...overrides,
+    authProxy: {
+      enabled: bool(env.AUTH_PROXY_ENABLED, false),
+      trustedProxies: list(env.AUTH_PROXY_TRUSTED_PROXIES),
+      userHeader: (env.AUTH_PROXY_USER_HEADER ?? 'Remote-User').toLowerCase(),
+      emailHeader: (env.AUTH_PROXY_EMAIL_HEADER ?? 'Remote-Email').toLowerCase(),
+      nameHeader: (env.AUTH_PROXY_NAME_HEADER ?? 'Remote-Name').toLowerCase(),
+      groupsHeader: (env.AUTH_PROXY_GROUPS_HEADER ?? 'Remote-Groups').toLowerCase(),
+      groupsSeparator: env.AUTH_PROXY_GROUPS_SEPARATOR ?? ',',
+      autoCreate: bool(env.AUTH_PROXY_AUTO_CREATE, true),
+      adminGroups: list(env.AUTH_PROXY_ADMIN_GROUPS),
+      logoutUrl: env.AUTH_PROXY_LOGOUT_URL || null,
+      ...overrides.authProxy,
+    },
   };
   validateConfig(cfg);
   return cfg;
@@ -69,5 +107,14 @@ export function validateConfig(cfg: Config) {
   if (!(cfg.sessionDays > 0)) problems.push('SESSION_DAYS must be a positive number');
   if (!(cfg.maxPendingUploads > 0)) problems.push('MAX_PENDING_UPLOADS must be a positive number');
   if (!(cfg.maxStreamsPerUser > 0)) problems.push('MAX_STREAMS_PER_USER must be a positive number');
+  const ap = cfg.authProxy;
+  if (ap.enabled) {
+    if (!ap.trustedProxies.length) {
+      problems.push('AUTH_PROXY_TRUSTED_PROXIES must list the reverse proxy address(es) when AUTH_PROXY_ENABLED=true, e.g. 172.18.0.0/16');
+    }
+    for (const c of ap.trustedProxies) if (!parseCidr(c)) problems.push(`AUTH_PROXY_TRUSTED_PROXIES entry "${c}" is not an IP address or CIDR`);
+    if (ap.logoutUrl && !/^https?:\/\//.test(ap.logoutUrl)) problems.push('AUTH_PROXY_LOGOUT_URL must be an http(s) URL');
+  }
+  if (!cfg.localLogin && !ap.enabled) problems.push('AUTH_LOCAL_LOGIN=false requires AUTH_PROXY_ENABLED=true, otherwise nobody could sign in');
   if (problems.length) throw new Error(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
 }

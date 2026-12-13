@@ -2144,7 +2144,8 @@
                     "version",
                     "signup_allowed",
                     "needs_setup",
-                    "email_enabled"
+                    "email_enabled",
+                    "auth"
                   ],
                   "properties": {
                     "version": {
@@ -2159,6 +2160,35 @@
                     },
                     "email_enabled": {
                       "type": "boolean"
+                    },
+                    "auth": {
+                      "type": "object",
+                      "required": [
+                        "local_login",
+                        "proxy",
+                        "logout_url"
+                      ],
+                      "properties": {
+                        "local_login": {
+                          "description": "Email/password sign-in, sign-up and password reset are available",
+                          "type": "boolean"
+                        },
+                        "proxy": {
+                          "description": "Single sign-on through a reverse proxy (e.g. Traefik forwardAuth) is enabled",
+                          "type": "boolean"
+                        },
+                        "logout_url": {
+                          "description": "Where to send the browser after signing out (identity provider logout)",
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      }
                     }
                   }
                 }
@@ -2544,6 +2574,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "get": {
+        "summary": "Forward-auth check (Traefik)",
+        "tags": [
+          "Account"
+        ],
+        "description": "Lets a reverse proxy protect other services behind a Tracker sign-in. Configure it as a Traefik `forwardAuth` address. It returns 200 with identity headers (`X-Tracker-User`, `X-Tracker-Email`, `X-Tracker-Name`, `X-Tracker-Admin`) when the request carries a valid Tracker session cookie or API token, 401 when it doesn't, and 403 when `admin=true` is set and the user is not an administrator. List the headers in `authResponseHeaders` to pass them to the protected service.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "admin",
+            "required": false,
+            "description": "Require an instance administrator"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "user"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "user": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }

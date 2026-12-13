@@ -60,6 +60,8 @@ WantedBy=multi-user.target
 
 ## Reverse proxy & TLS
 
+To sign in through an identity provider behind Traefik (Authelia, Authentik, oauth2-proxy), see **[traefik.md](traefik.md)**.
+
 Put Tracker behind any reverse proxy that terminates TLS, and set `TRUST_PROXY=true`. Set `BASE_URL` to the `https://` URL; this also marks session cookies as `Secure`.
 
 The live board uses Server-Sent Events on `/api/v1/events`. Make sure your proxy doesn't buffer that endpoint. Tracker already sends `X-Accel-Buffering: no`, which nginx respects.

@@ -71,6 +71,12 @@ export async function authRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
 
   /** Abuse limits for unauthenticated endpoints (per client IP unless noted). */
+  const requireLocalLogin = () => {
+    if (!ctx.config.localLogin) {
+      throw new ApiError(403, 'local_login_disabled', 'Password sign-in is disabled on this server.', 'Sign in through your organisation\'s single sign-on.');
+    }
+  };
+
   const limits = {
     signup: new RateLimiter(20, 60 * 60_000), // 20 accounts per hour per IP
     reset: new RateLimiter(10, 60 * 60_000), // reset emails per hour per IP
@@ -92,13 +98,25 @@ export async function authRoutes(app: FastifyInstance) {
             signup_allowed: Type.Boolean(),
             needs_setup: Type.Boolean({ description: 'True when no accounts exist yet; the first sign-up becomes administrator.' }),
             email_enabled: Type.Boolean(),
+            auth: Type.Object({
+              local_login: Type.Boolean({ description: 'Email/password sign-in, sign-up and password reset are available' }),
+              proxy: Type.Boolean({ description: 'Single sign-on through a reverse proxy (e.g. Traefik forwardAuth) is enabled' }),
+              logout_url: Type.Union([Type.Null(), Type.String()], { description: 'Where to send the browser after signing out (identity provider logout)' }),
+            }),
           }),
         },
       },
     },
     async () => {
       const users = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
-      return { version: VERSION, signup_allowed: users === 0 || ctx.signupAllowed(), needs_setup: users === 0, email_enabled: ctx.mailer.enabled };
+      const local = ctx.config.localLogin;
+      return {
+        version: VERSION,
+        signup_allowed: local && (users === 0 || ctx.signupAllowed()),
+        needs_setup: local && users === 0,
+        email_enabled: ctx.mailer.enabled,
+        auth: { local_login: local, proxy: ctx.config.authProxy.enabled, logout_url: ctx.config.authProxy.logoutUrl },
+      };
     },
   );
 
@@ -120,6 +138,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      requireLocalLogin();
       limits.signup.check(req.ip, 'sign-up attempts');
       const body = req.body as any;
       const first = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n === 0;
@@ -145,6 +164,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      requireLocalLogin();
       const { email, password } = req.body as any;
       const key = `${req.ip}:${String(email).toLowerCase()}`;
       throttle(key);
@@ -185,6 +205,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req) => {
+      requireLocalLogin();
       limits.reset.check(req.ip, 'password reset requests');
       limits.resetPerEmail.check(String((req.body as any).email).trim().toLowerCase(), 'password reset requests');
       const { email } = req.body as any;
@@ -213,6 +234,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      requireLocalLogin();
       limits.token.check(req.ip, 'attempts');
       const { token, password } = req.body as any;
       validatePassword(password);
@@ -265,6 +287,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      requireLocalLogin();
       limits.token.check(req.ip, 'attempts');
       const { name, password } = req.body as any;
       validatePassword(password);
@@ -279,6 +302,29 @@ export async function authRoutes(app: FastifyInstance) {
       ]);
       startSession(ctx, reply, u.id);
       return meJson(ctx.db.get<User>('SELECT * FROM users WHERE id = ?', [u.id])!);
+    },
+  );
+
+  app.get(
+    '/auth/verify',
+    {
+      schema: {
+        tags: ['Account'],
+        summary: 'Forward-auth check (Traefik)',
+        description: `Lets a reverse proxy protect other services behind a Tracker sign-in. Configure it as a Traefik \`forwardAuth\` address. It returns 200 with identity headers (\`X-Tracker-User\`, \`X-Tracker-Email\`, \`X-Tracker-Name\`, \`X-Tracker-Admin\`) when the request carries a valid Tracker session cookie or API token, 401 when it doesn't, and 403 when \`admin=true\` is set and the user is not an administrator. List the headers in \`authResponseHeaders\` to pass them to the protected service.`,
+        querystring: Type.Object({ admin: Type.Optional(Type.Boolean({ description: 'Require an instance administrator' })) }),
+        response: { 200: Type.Object({ ok: Type.Boolean(), user: Type.String() }) },
+      },
+    },
+    async (req, reply) => {
+      const u = requireUser(req);
+      if ((req.query as any).admin && !u.is_admin) throw forbidden('Administrator access required.');
+      reply.header('Cache-Control', 'no-store');
+      reply.header('X-Tracker-User', u.username);
+      reply.header('X-Tracker-Email', u.email);
+      reply.header('X-Tracker-Name', encodeURIComponent(u.name));
+      reply.header('X-Tracker-Admin', u.is_admin ? 'true' : 'false');
+      return { ok: true, user: u.username };
     },
   );
 

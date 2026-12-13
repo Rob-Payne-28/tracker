@@ -5,7 +5,7 @@ import { ErrorText } from '../components/ui';
 
 export function ProfilePage() {
   const me = useMe();
-  const { setMe } = useAuth();
+  const { setMe, instance } = useAuth();
   const [f, setF] = useState({ name: me.name, initials: me.initials, username: me.username, email: me.email, time_zone: me.time_zone, email_notifications: me.email_notifications });
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [msg, setMsg] = useState<string | null>(null);
@@ -64,6 +64,7 @@ export function ProfilePage() {
         <button className="btn primary">Save profile</button>
       </form>
 
+      {instance?.auth.local_login !== false && (
       <form className="card form" onSubmit={(e) => save(e, pw)}>
         <h2>Change password</h2>
         <label>
@@ -76,6 +77,7 @@ export function ProfilePage() {
         </label>
         <button className="btn">Change password</button>
       </form>
+      )}
 
       <div className="card">
         <h2>API token</h2>
