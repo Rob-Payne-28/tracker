@@ -65,6 +65,15 @@ open http://localhost:3000
 
 Data is stored in the `tracker-data` volume. Set `BASE_URL` in `docker-compose.yml` to your public URL. For reverse proxies, email, backups and upgrades, see **[docs/self-hosting.md](docs/self-hosting.md)**.
 
+### LXC (Proxmox VE, Incus/LXD)
+
+Ready-made system container images, built by CI or by `sudo packaging/lxc/build.sh --test`. See **[docs/lxc.md](docs/lxc.md)**.
+
+```sh
+pct create 120 local:vztmpl/tracker-1.0.0-ubuntu-noble-amd64.tar.zst --unprivileged 1 --features nesting=1 --net0 name=eth0,bridge=vmbr0,ip=dhcp
+incus image import tracker-1.0.0-ubuntu-noble-amd64.incus.tar.xz --alias tracker && incus launch tracker tracker
+```
+
 ### From source
 
 Requires Node.js 22.13 or later. Tracker uses Node's built-in SQLite, so there are no native modules to compile.
@@ -138,9 +147,11 @@ The test suite is designed to make refactoring safe:
 | `security.test.ts` | Mass assignment, SQL identifiers, CSRF, SSRF, headers, log redaction, sessions, throttling |
 | `workflow.test.ts` | The web UI's copy of the story workflow matches the server's |
 | `search.test.ts`, `api.test.ts`, `iterations.test.ts` | Behaviour of every search filter, the API end to end, and planning examples |
-| `e2e/smoke.test.mjs` | The production build in a real browser: setup, workflow, drag and drop, comments, live updates |
+| `e2e/smoke.test.mjs` | The production build in a real browser: setup, workflow, drag and drop, comments, live updates, the Learn section |
+| `auth-proxy.test.ts`, `learning.test.ts` | Traefik single sign-on (including spoofing from untrusted peers), and learning search and workshop tagging |
+| `packaging/lxc/smoke-test.sh` | The LXC image's contents, permissions and unit file, and Tracker running inside the image |
 
-CI (`.github/workflows/ci.yml`) runs all of these, checks the OpenAPI document is current, and builds and boots the Docker image.
+CI (`.github/workflows/ci.yml`) runs all of these and checks the OpenAPI document is current. It also builds and boots the Docker image, and builds the LXC images and boots one in Incus.
 
 See [docs/architecture.md](docs/architecture.md) for how the code is organised and where to extend it.
 

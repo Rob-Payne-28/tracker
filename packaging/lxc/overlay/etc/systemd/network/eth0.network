@@ -1,0 +1,7 @@
+# DHCP on eth0 (Incus/LXD default). Proxmox overwrites this with the container's network settings.
+[Match]
+Name=eth0
+
+[Network]
+DHCP=yes
+IPv6AcceptRA=yes
