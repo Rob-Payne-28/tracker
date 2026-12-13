@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, type Me } from '../api';
 import { useAuth } from '../App';
 import { ErrorText } from '../components/ui';
+import { safeNextPath } from '../util';
 
 function AuthShell({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
@@ -22,8 +23,7 @@ function AuthShell({ title, children, footer }: { title: string; children: React
 
 function useNextPath() {
   const [params] = useSearchParams();
-  const next = params.get('next');
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  return safeNextPath(params.get('next'));
 }
 
 function useAfterLogin() {

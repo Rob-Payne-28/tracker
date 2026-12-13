@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { Type } from '@sinclair/typebox';
 import { SESSION_COOKIE, VERSION, requireUser } from '../app.js';
 import { hashPassword, initialsFor, randomToken, sha256, usernameFrom, verifyPassword } from '../lib/auth.js';
+import { RateLimiter } from '../lib/ratelimit.js';
 import { ApiError, badRequest, conflict, forbidden, unauthenticated } from '../lib/errors.js';
 import { meJson, uniqueUsername, type User } from '../services/people.js';
 import { now } from '../db/index.js';
@@ -10,6 +11,7 @@ import { ref, Ok } from '../schemas.js';
 import type { Ctx } from '../services/context.js';
 
 const DUMMY_HASH = hashPassword(randomToken(16));
+
 const attempts = new Map<string, { n: number; until: number }>();
 function throttle(key: string) {
   const a = attempts.get(key);
@@ -68,6 +70,14 @@ const MeRef = ref('Me');
 export async function authRoutes(app: FastifyInstance) {
   const ctx = app.ctx;
 
+  /** Abuse limits for unauthenticated endpoints (per client IP unless noted). */
+  const limits = {
+    signup: new RateLimiter(20, 60 * 60_000), // 20 accounts per hour per IP
+    reset: new RateLimiter(10, 60 * 60_000), // reset emails per hour per IP
+    resetPerEmail: new RateLimiter(5, 60 * 60_000), // reset emails per hour per address (mailbox flooding)
+    token: new RateLimiter(30, 10 * 60_000), // invitation / reset-token guesses per 10 minutes per IP
+  };
+
   app.get(
     '/instance',
     {
@@ -110,6 +120,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      limits.signup.check(req.ip, 'sign-up attempts');
       const body = req.body as any;
       const first = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n === 0;
       if (!first && !ctx.signupAllowed()) throw forbidden('Sign-up is disabled on this server. Ask an administrator for an invitation.');
@@ -174,6 +185,8 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req) => {
+      limits.reset.check(req.ip, 'password reset requests');
+      limits.resetPerEmail.check(String((req.body as any).email).trim().toLowerCase(), 'password reset requests');
       const { email } = req.body as any;
       const u = ctx.db.get<User>('SELECT * FROM users WHERE email = ? AND is_active = 1', [email.trim()]);
       if (u) {
@@ -200,6 +213,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      limits.token.check(req.ip, 'attempts');
       const { token, password } = req.body as any;
       validatePassword(password);
       const u = ctx.db.get<User>('SELECT * FROM users WHERE reset_token = ? AND reset_expires_at > ?', [sha256(token), now()]);
@@ -227,6 +241,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req) => {
+      limits.token.check(req.ip, 'attempts');
       const u = ctx.db.get<User>('SELECT * FROM users WHERE invite_token = ?', [sha256((req.params as any).token)]);
       if (!u) throw badRequest('This invitation is invalid or has already been used.');
       const projects = ctx.db
@@ -250,6 +265,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      limits.token.check(req.ip, 'attempts');
       const { name, password } = req.body as any;
       validatePassword(password);
       const u = ctx.db.get<User>('SELECT * FROM users WHERE invite_token = ?', [sha256((req.params as any).token)]);

@@ -152,7 +152,12 @@ Every 6 hours, and at startup, Tracker:
 - Request bodies are restricted to documented fields. Unknown fields are dropped before they reach the application.
 - Response headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy`. The web app is served with a strict `Content-Security-Policy` (scripts from the same origin only).
 - Uploaded files are served with `Content-Security-Policy: sandbox` and `nosniff`. Only safe media types are shown inline.
-- Each user can have at most `MAX_STREAMS_PER_USER` live-update connections open.
+- Each user can have at most `MAX_STREAMS_PER_USER` live-update connections open, and at most `MAX_PENDING_UPLOADS` uploaded files waiting to be attached to a comment.
+- Unauthenticated endpoints have abuse limits per client address: sign-up (20 per hour), password-reset emails (10 per hour, and 5 per hour per email address), and invitation or reset-token lookups (30 per 10 minutes). Behind a reverse proxy, set `TRUST_PROXY=true` so the limits see real client addresses instead of the proxy's.
+- Public projects don't reveal members' email addresses to anonymous visitors or non-members.
+- On HTTPS deployments (`BASE_URL` starts with `https://`), responses include `Strict-Transport-Security`. All responses carry a restrictive `Permissions-Policy`.
+- Links in Markdown open in a new tab with `rel="noopener noreferrer"`. After signing in, Tracker only redirects to paths on the same site.
+- **Known trade-offs:** API tokens are stored in the database as-is so they can be shown on the profile page, so protect database backups like passwords. Sign-up reports when an email address is already registered.
 - Project owners can invite new people by email, which creates an account even when open sign-up is disabled. If your instance should be strictly admin-provisioned, keep that in mind when deciding who may create projects.
 
 ## Sizing

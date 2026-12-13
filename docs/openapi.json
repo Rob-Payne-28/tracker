@@ -112,6 +112,7 @@
             "type": "string"
           },
           "email": {
+            "description": "Empty when the caller is not a member of the project (e.g. anonymous visitors of a public project)",
             "type": "string"
           },
           "initials": {

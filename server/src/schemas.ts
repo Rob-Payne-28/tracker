@@ -55,7 +55,7 @@ export const Person = Type.Object(
     kind: Type.Literal('person'),
     id: Type.Integer(),
     name: Type.String(),
-    email: Type.String(),
+    email: Type.String({ description: 'Empty when the caller is not a member of the project (e.g. anonymous visitors of a public project)' }),
     initials: Type.String(),
     username: Type.String({ description: 'Used for @mentions' }),
   },

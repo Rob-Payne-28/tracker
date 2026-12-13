@@ -6,6 +6,15 @@ import { cx } from '../util';
 
 marked.setOptions({ gfm: true, breaks: true });
 
+// Links in user-written Markdown open in a new tab without giving that page a handle on ours
+// (reverse tabnabbing) or leaking the story URL as a referrer.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A' && node.getAttribute('href') && !node.getAttribute('href')!.startsWith('#')) {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer nofollow');
+  }
+});
+
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const html = useMemo(() => {
     const withMentions = text.replace(/(^|[^\w@`])@([a-z0-9_]+)/gi, '$1<span class="mention">@$2</span>');

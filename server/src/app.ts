@@ -111,10 +111,13 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<Fastify
     }
   });
 
+  const isHttps = config.baseUrl.startsWith('https://');
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     if (!req.url.startsWith('/api/docs')) reply.header('X-Frame-Options', 'DENY');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    if (isHttps) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     return payload;
   });
 

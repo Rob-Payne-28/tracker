@@ -24,6 +24,8 @@ export interface Config {
   webhookAllowPrivate: boolean;
   /** Maximum concurrent realtime streams per user. */
   maxStreamsPerUser: number;
+  /** Maximum uploads per user not yet attached to a comment (they expire after 24h). */
+  maxPendingUploads: number;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -46,6 +48,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     trustProxy: bool(env.TRUST_PROXY, false),
     webhookAllowPrivate: bool(env.WEBHOOK_ALLOW_PRIVATE, false),
     maxStreamsPerUser: Number(env.MAX_STREAMS_PER_USER ?? 20),
+    maxPendingUploads: Number(env.MAX_PENDING_UPLOADS ?? 50),
     ...overrides,
   };
   validateConfig(cfg);
@@ -64,6 +67,7 @@ export function validateConfig(cfg: Config) {
   }
   if (!(cfg.maxUploadBytes > 0)) problems.push('MAX_UPLOAD_MB must be a positive number');
   if (!(cfg.sessionDays > 0)) problems.push('SESSION_DAYS must be a positive number');
+  if (!(cfg.maxPendingUploads > 0)) problems.push('MAX_PENDING_UPLOADS must be a positive number');
   if (!(cfg.maxStreamsPerUser > 0)) problems.push('MAX_STREAMS_PER_USER must be a positive number');
   if (problems.length) throw new Error(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
 }
