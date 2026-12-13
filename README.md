@@ -41,6 +41,11 @@ Tracker is one Node.js process with an embedded SQLite database. There are no ex
 **Insight**
 - **Analytics**: velocity history, burn-up, stories accepted by type, current-iteration breakdown, rejection counts and cycle time.
 
+**Learning**
+- A **Learn** section with the workshops, guides and learning paths from the [Labs Practices Site](https://github.com/Rob-Payne-28/labs-practices-site), shipped with Tracker.
+- Search workshops by **phase** or **purpose**: "Discovery" lists the workshops run during discovery first, and "prioritization" (or "prioritise") finds workshops whose purpose is prioritizing. Each result shows *why* it matched, so you don't have to open each workshop. You can also filter by outcome, remote-friendliness and length.
+- **Tag workshops on stories**, search stories with `workshop:event-storming`, and see from a workshop's page which of your stories use it.
+
 **Integration**
 - **REST API** for everything. The UI uses the same API. There's an OpenAPI 3.1 spec, interactive docs at `/api/docs`, and a written guide in [`docs/api.md`](docs/api.md).
 - **Webhooks**: every activity is POSTed as JSON and signed with HMAC-SHA256.
@@ -98,6 +103,7 @@ All configuration is through environment variables:
 | `MAX_PENDING_UPLOADS` | `50` | Maximum uploads per user waiting to be attached to a comment |
 | `AUTH_PROXY_ENABLED` … | `false` | Single sign-on through Traefik `forwardAuth` (Authelia, Authentik, oauth2-proxy). See [docs/traefik.md](docs/traefik.md) |
 | `AUTH_LOCAL_LOGIN` | `true` | Set to `false` for SSO-only deployments |
+| `LEARNING_DIR` | `./learning` | Imported learning content (`catalog.json` + `assets/`) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `silent` |
 
 ## API
@@ -137,6 +143,17 @@ The test suite is designed to make refactoring safe:
 CI (`.github/workflows/ci.yml`) runs all of these, checks the OpenAPI document is current, and builds and boots the Docker image.
 
 See [docs/architecture.md](docs/architecture.md) for how the code is organised and where to extend it.
+
+### Updating the learning content
+
+The `learning/` directory is generated from a checkout of the Labs Practices Site:
+
+```sh
+git clone https://github.com/Rob-Payne-28/labs-practices-site ../labs-practices-site
+npm run import:learning -- ../labs-practices-site --optimize   # --optimize resizes images (needs ImageMagick)
+```
+
+Outcomes such as "Prioritization" are derived from each workshop's title, description, "why" and "when" text by rules at the top of `scripts/import-learning.mjs`. Edit them and re-import to tune the results. The content keeps its Apache-2.0 license; see `learning/NOTICE.md`.
 
 Layout:
 

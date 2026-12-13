@@ -50,6 +50,8 @@ export interface Config {
   /** Allow email/password sign-in, sign-up and password reset. Turn off for SSO-only deployments. */
   localLogin: boolean;
   authProxy: AuthProxyConfig;
+  /** Directory holding the imported learning catalog (catalog.json + assets/). */
+  learningDir: string | null;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -74,6 +76,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     maxStreamsPerUser: Number(env.MAX_STREAMS_PER_USER ?? 20),
     maxPendingUploads: Number(env.MAX_PENDING_UPLOADS ?? 50),
     localLogin: bool(env.AUTH_LOCAL_LOGIN, true),
+    learningDir: env.LEARNING_DIR ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../learning'),
     ...overrides,
     authProxy: {
       enabled: bool(env.AUTH_PROXY_ENABLED, false),

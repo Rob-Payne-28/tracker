@@ -4,6 +4,7 @@
  *   free text            matches story name, description, comments, tasks and labels (all words must match)
  *   "exact phrase"       phrase match
  *   label:ui             stories with label (comma separates alternatives: label:ui,api)
+ *   workshop:event-storming   stories tagged with a learning-section workshop (slug or part of its title)
  *   type:bug             feature | bug | chore | release
  *   state:started        any story state; "state:done" == accepted
  *   owner:jd             owner by username, initials, or "me"
@@ -146,6 +147,7 @@ const lookupValue = (table: Record<string, StoryPredicate>, key: string, v: stri
 
 const FILTERS: Record<string, FilterHandler> = {
   label: (vals) => (s) => s.labels.some((l) => vals.includes(l.name.toLowerCase())),
+  workshop: (vals) => (s) => s.workshops.some((w) => vals.some((v) => w.slug === v || w.title.toLowerCase().includes(v))),
   epic: (vals, sc) => {
     const labelIds = new Set(
       sc.ctx.db

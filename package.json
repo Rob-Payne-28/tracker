@@ -16,12 +16,14 @@
     "test:e2e": "node --test e2e/*.test.mjs",
     "test:coverage": "npm run test:coverage --workspace server",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace web",
-    "check:openapi": "npm run openapi && git diff --exit-code docs/openapi.json"
+    "check:openapi": "npm run openapi && git diff --exit-code docs/openapi.json",
+    "import:learning": "node scripts/import-learning.mjs"
   },
   "engines": {
     "node": ">=22.13"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.63.0",
+    "yaml": "^2.9.1"
   }
 }

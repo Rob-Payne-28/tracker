@@ -10,6 +10,8 @@ import { AdminPage } from './pages/AdminPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { ProjectPage } from './project/ProjectPage';
 import { StoryRedirect } from './pages/StoryRedirect';
+import { LearnPage } from './pages/LearnPage';
+import { GuidePage, PathPage, WorkshopPage } from './pages/LearnDetail';
 
 export interface Instance {
   version: string;
@@ -89,6 +91,11 @@ function Authed() {
           <Route path="/workspaces" element={<WorkspacePage />} />
           <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
           <Route path="/stories/:storyId" element={<StoryRedirect />} />
+          <Route path="/learn" element={<LearnPage />} />
+          <Route path="/learn/workshops/:slug" element={<WorkshopPage />} />
+          <Route path="/learn/guides/:slug" element={<GuidePage />} />
+          <Route path="/learn/paths/:slug" element={<PathPage />} />
+          <Route path="/learn/paths/:slug/:page" element={<PathPage />} />
           <Route path="/projects/:projectId/*" element={<ProjectPage />} />
           <Route path="*" element={<div className="page"><h1>Not found</h1></div>} />
         </Routes>

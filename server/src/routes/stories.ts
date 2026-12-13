@@ -183,6 +183,7 @@ export async function storyRoutes(app: FastifyInstance) {
         current_state: s.current_state === 'unscheduled' ? 'unscheduled' : 'unstarted',
         estimate: s.estimate,
         label_ids: s.label_ids,
+        workshop_slugs: s.workshops.map((w) => w.slug),
         deadline: s.deadline,
         after_id: inProgress || s.current_state === 'accepted' ? undefined : s.id,
         tasks: s.tasks.map((t) => ({ description: t.description, complete: false })),

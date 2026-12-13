@@ -41,6 +41,9 @@ export function Header() {
       <NavLink to="/workspaces" className={({ isActive }) => cx('topbar-link', isActive && 'active')}>
         Workspaces
       </NavLink>
+      <NavLink to="/learn" className={({ isActive }) => cx('topbar-link', isActive && 'active')}>
+        Learn
+      </NavLink>
       <div className="spacer" />
       <a className="topbar-link" href="/api/docs" target="_blank" rel="noreferrer">
         API

@@ -77,6 +77,12 @@ function fillPath(path: string): string {
       if (path.startsWith('/api/v1/admin/users')) return String(ids.user_id);
     }
     if (name === 'comment_id' && path.includes('/epics/')) return String(ids.epic_comment_id);
+    if (name === 'slug') {
+      const c = app.ctx.learning.catalog;
+      if (path.includes('/learn/guides/')) return c.guides[0]?.slug ?? 'none';
+      if (path.includes('/learn/paths/')) return c.paths[0]?.slug ?? 'none';
+      return c.workshops[0]?.slug ?? 'none';
+    }
     if (name === 'token') return 'not-a-real-token';
     if (!(name in ids)) throw new Error(`No fixture id for path parameter {${name}} in ${path}`);
     return String(ids[name]);

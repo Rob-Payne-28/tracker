@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { marked } from 'marked';
+import { useNavigate } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import type { Person, StoryType } from '../api';
 import { cx } from '../util';
@@ -8,8 +9,10 @@ marked.setOptions({ gfm: true, breaks: true });
 
 // Links in user-written Markdown open in a new tab without giving that page a handle on ours
 // (reverse tabnabbing) or leaking the story URL as a referrer.
+// Links within Tracker (e.g. /learn/…) navigate in place.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-  if (node.tagName === 'A' && node.getAttribute('href') && !node.getAttribute('href')!.startsWith('#')) {
+  const href = node.tagName === 'A' ? node.getAttribute('href') : null;
+  if (href && !href.startsWith('#') && !(href.startsWith('/') && !href.startsWith('//'))) {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer nofollow');
   }
@@ -21,7 +24,22 @@ export function Markdown({ text, className }: { text: string; className?: string
     const withRefs = withMentions.replace(/(^|[\s(])#(\d+)\b/g, '$1<a class="story-ref" href="#story-$2">#$2</a>');
     return DOMPurify.sanitize(marked.parse(withRefs, { async: false }) as string, { ADD_ATTR: ['target'] });
   }, [text]);
-  return <div className={cx('markdown', className)} dangerouslySetInnerHTML={{ __html: html }} />;
+  const navigate = useNavigate();
+  return (
+    <div
+      className={cx('markdown', className)}
+      dangerouslySetInnerHTML={{ __html: html }}
+      onClick={(e) => {
+        const a = (e.target as HTMLElement).closest('a');
+        const href = a?.getAttribute('href');
+        // In-app links (not API files, not story refs handled elsewhere) use client-side navigation.
+        if (a && href && href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/api/') && !e.metaKey && !e.ctrlKey) {
+          e.preventDefault();
+          navigate(href);
+        }
+      }}
+    />
+  );
 }
 
 export function Avatar({ person, size = 22, title }: { person?: Pick<Person, 'initials' | 'name'> | null; size?: number; title?: string }) {

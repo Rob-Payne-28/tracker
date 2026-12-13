@@ -22,6 +22,7 @@ import { personalRoutes } from './routes/personal.js';
 import { attachmentRoutes } from './routes/attachments.js';
 import { adminRoutes } from './routes/admin.js';
 import { integrationRoutes } from './routes/integrations.js';
+import { learningRoutes } from './routes/learning.js';
 import { startMaintenance } from './services/maintenance.js';
 import { webhookSink } from './services/webhooks.js';
 import { proxyIdentity, resolveProxyUser } from './services/proxyauth.js';
@@ -165,6 +166,7 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<Fastify
       await attachmentRoutes(api);
       await adminRoutes(api);
       await integrationRoutes(api);
+      await learningRoutes(api);
     },
     { prefix: '/api/v1' },
   );
