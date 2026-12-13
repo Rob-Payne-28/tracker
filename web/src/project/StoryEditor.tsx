@@ -329,7 +329,6 @@ function LabelsEditor({ story, save, ro }: { story: StoryFull; save: (p: Record<
 function WorkshopsEditor({ story, save, ro }: { story: StoryFull; save: (p: Record<string, unknown>) => Promise<void>; ro: boolean }) {
   const index = useWorkshopIndex();
   const [draft, setDraft] = useState('');
-  if (ro && story.workshops.length === 0) return null;
   const current = story.workshops.map((w) => w.slug);
   const add = (value: string) => {
     const v = value.trim().toLowerCase();
@@ -338,6 +337,11 @@ function WorkshopsEditor({ story, save, ro }: { story: StoryFull; save: (p: Reco
     setDraft('');
     void save({ workshop_slugs: [...current, hit.slug] });
   };
+  // The workshop list loads in the background; if a title was typed before it arrived, add it now.
+  useEffect(() => {
+    if (draft && index.some((w) => w.title === draft)) add(draft);
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (ro && story.workshops.length === 0) return null;
   return (
     <section className="editor-section">
       <h4>
