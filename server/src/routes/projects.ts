@@ -11,6 +11,7 @@ import { alignToWeekday, isValidDate, isValidTimeZone, localDate, type Weekday }
 import { now, type Row } from '../db/index.js';
 import { randomToken, sha256 } from '../lib/auth.js';
 import { createUser } from './auth.js';
+import { redactEmails } from '../services/people.js';
 import { commentsJson, findOrCreateLabel } from '../services/stories.js';
 import type { Ctx } from '../services/context.js';
 
@@ -288,8 +289,8 @@ export async function projectRoutes(app: FastifyInstance) {
     '/projects/:project_id/memberships',
     { schema: { tags: ['Members'], summary: 'List project members', params: P, response: { 200: Type.Array(ref('Membership')) } } },
     async (req) => {
-      access(ctx, pid(req), req.user, 'viewer');
-      return membershipsFor(ctx, pid(req));
+      const a = access(ctx, pid(req), req.user, 'viewer');
+      return redactEmails(membershipsFor(ctx, pid(req)), a.role !== null);
     },
   );
 

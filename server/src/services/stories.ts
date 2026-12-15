@@ -41,6 +41,8 @@ export interface StoryInput {
   follower_ids?: number[];
   label_ids?: number[];
   labels?: (string | { id?: number; name?: string })[];
+  /** Workshops from the learning section (slugs), replacing the current list. */
+  workshop_slugs?: string[];
   deadline?: string | null;
   accepted_at?: string | null;
   planned_iteration_number?: number | null;
@@ -79,6 +81,7 @@ export function hydrate(ctx: Ctx, rows: StoryRow[]) {
     'SELECT story_id, user_id FROM story_owners WHERE story_id IN (SELECT value FROM json_each(?)) ORDER BY position, rowid',
   );
   const followers = group<Row>('SELECT story_id, user_id FROM story_followers WHERE story_id IN (SELECT value FROM json_each(?))');
+  const workshops = group<Row>('SELECT story_id, workshop_slug FROM story_workshops WHERE story_id IN (SELECT value FROM json_each(?)) ORDER BY workshop_slug');
   const labels = group<Row>(
     `SELECT sl.story_id, l.id, l.name, l.project_id FROM story_labels sl JOIN labels l ON l.id = sl.label_id
       WHERE sl.story_id IN (SELECT value FROM json_each(?)) ORDER BY l.name COLLATE NOCASE`,
@@ -132,6 +135,10 @@ export function hydrate(ctx: Ctx, rows: StoryRow[]) {
       owner_ids: (owners.get(s.id) ?? []).map((o) => o.user_id as number),
       follower_ids: (followers.get(s.id) ?? []).map((o) => o.user_id as number),
       label_ids: lbls.map((l) => l.id),
+      workshops: (workshops.get(s.id) ?? []).map((w) => ({
+        slug: w.workshop_slug as string,
+        title: ctx.learning.workshop(w.workshop_slug)?.title ?? (w.workshop_slug as string),
+      })),
       labels: lbls,
       deadline: s.deadline,
       accepted_at: s.accepted_at,
@@ -382,6 +389,21 @@ function addFollowers(ctx: Ctx, storyId: number, userIds: (number | null | undef
   for (const uid of userIds) if (uid) ctx.db.run('INSERT OR IGNORE INTO story_followers (story_id, user_id) VALUES (?, ?)', [storyId, uid]);
 }
 
+function validateWorkshops(ctx: Ctx, slugs: string[] | undefined): string[] | undefined {
+  if (slugs === undefined) return undefined;
+  const unique = [...new Set(slugs.map((s) => s.trim()).filter(Boolean))];
+  for (const s of unique) if (!ctx.learning.hasWorkshop(s)) throw badRequest(`Unknown workshop "${s}".`, 'Use a slug from GET /api/v1/learn/workshops.');
+  return unique;
+}
+
+function setWorkshops(ctx: Ctx, storyId: number, slugs: string[]) {
+  ctx.db.run('DELETE FROM story_workshops WHERE story_id = ?', [storyId]);
+  for (const s of slugs) ctx.db.run('INSERT OR IGNORE INTO story_workshops (story_id, workshop_slug) VALUES (?, ?)', [storyId, s]);
+}
+
+const workshopSlugsOf = (ctx: Ctx, storyId: number) =>
+  ctx.db.all<{ workshop_slug: string }>('SELECT workshop_slug FROM story_workshops WHERE story_id = ? ORDER BY workshop_slug', [storyId]).map((r) => r.workshop_slug);
+
 function setLabels(ctx: Ctx, storyId: number, labelIds: number[]) {
   ctx.db.run('DELETE FROM story_labels WHERE story_id = ?', [storyId]);
   for (const id of labelIds) ctx.db.run('INSERT OR IGNORE INTO story_labels (story_id, label_id) VALUES (?, ?)', [storyId, id]);
@@ -439,6 +461,7 @@ export function createStory(ctx: Ctx, acc: Access, user: User | null, input: Sto
     checkMembers(ctx, project.id, ownerIds, 'Owner');
     checkMembers(ctx, project.id, input.follower_ids ?? [], 'Follower');
     const labelIds = resolveLabelIds(ctx, project.id, input.label_ids, input.labels) ?? [];
+    const workshopSlugs = validateWorkshops(ctx, input.workshop_slugs) ?? [];
 
     let position: number;
     if (input.before_id) position = positionBefore(ctx, project.id, input.before_id);
@@ -466,6 +489,7 @@ export function createStory(ctx: Ctx, acc: Access, user: User | null, input: Sto
     const effectiveOwners = ownerIds.length === 0 && state === 'started' && user ? [user.id] : ownerIds;
     setOwners(ctx, id, effectiveOwners);
     setLabels(ctx, id, labelIds);
+    setWorkshops(ctx, id, workshopSlugs);
     addFollowers(ctx, id, [user?.id, requested_by_id, ...effectiveOwners, ...(input.follower_ids ?? [])]);
     (input.tasks ?? []).forEach((t, i) => {
       if (!t.description?.trim()) return;
@@ -508,6 +532,7 @@ function snapshot(ctx: Ctx, s: StoryRow) {
     requested_by_id: s.requested_by_id,
     owner_ids: ownerIdsOf(ctx, s.id),
     label_ids: labelIdsOf(ctx, s.id),
+    workshop_slugs: workshopSlugsOf(ctx, s.id),
     deadline: s.deadline,
     accepted_at: s.accepted_at,
     planned_iteration_number: s.planned_iteration_number,
@@ -633,6 +658,8 @@ export function updateStory(ctx: Ctx, acc: Access, user: User | null, storyId: n
     }
     const labelIds = resolveLabelIds(ctx, project.id, input.label_ids, input.labels);
     if (labelIds) setLabels(ctx, storyId, labelIds);
+    const workshopSlugs = validateWorkshops(ctx, input.workshop_slugs);
+    if (workshopSlugs) setWorkshops(ctx, storyId, workshopSlugs);
     const newOwners = ownerIds ? ownerIds.filter((id) => !prev.owner_ids.includes(id)) : [];
     addFollowers(ctx, storyId, [...newOwners, upd.requested_by_id]);
 

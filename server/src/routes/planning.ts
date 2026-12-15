@@ -11,6 +11,7 @@ import { localDate } from '../lib/dates.js';
 import { parseCsv, toCsv } from '../lib/csv.js';
 import { badRequest } from '../lib/errors.js';
 import { epicJson } from './projects.js';
+import { redactEmails } from '../services/people.js';
 import type { Ctx } from '../services/context.js';
 
 function iterationsJson(ctx: Ctx, project: Project, iterations: ReturnType<typeof planFor>['iterations'], withStories: boolean) {
@@ -206,7 +207,7 @@ Pass \`velocity\` to see "what if" projections.`,
       const offset = q.offset ?? 0;
       const { items, total } = listActivities(ctx, where.join(' AND '), params, limit, offset);
       paginate(reply, total, limit, offset, items.length);
-      return items;
+      return redactEmails(items, a.role !== null);
     },
   );
 

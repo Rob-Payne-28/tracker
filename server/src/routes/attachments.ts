@@ -38,6 +38,10 @@ export async function attachmentRoutes(app: FastifyInstance) {
       const u = requireUser(req);
       const a = access(ctx, Number((req.params as any).project_id), u, 'member');
       if (!req.isMultipart()) throw badRequest('Send the file as multipart/form-data with field name "file".');
+      const pending = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM attachments WHERE uploader_id = ? AND comment_id IS NULL', [u.id])!.n;
+      if (pending >= ctx.config.maxPendingUploads) {
+        throw new ApiError(429, 'too_many_requests', 'Too many uploaded files are waiting to be attached.', 'Attach or delete pending uploads first; unattached files expire after 24 hours.');
+      }
       const file = await req.file();
       if (!file) throw badRequest('No file was uploaded.');
       const key = randomToken(16);

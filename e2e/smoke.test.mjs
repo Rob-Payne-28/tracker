@@ -140,3 +140,42 @@ test('cross-site requests with the session cookie are rejected', async () => {
   });
   assert.equal(res.status, 403);
 });
+
+test('learning: search by phase and purpose, read a workshop, tag it on a story', async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/login`);
+  await page.getByLabel('Email or username').fill('erin@example.com');
+  await page.getByLabel('Password').fill('password123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.locator('.project-card').waitFor();
+
+  await page.getByRole('link', { name: 'Learn' }).click();
+  await page.getByLabel('Search learning content').fill('discovery');
+  await page.locator('.result-count', { hasText: 'for “discovery”' }).waitFor();
+  const first = page.locator('.learn-card').first();
+  await first.locator('.badge-phase.hit', { hasText: 'Discovery' }).waitFor();
+
+  // Outcome facet narrows to workshops whose purpose is prioritization.
+  await page.locator('.facet', { hasText: 'Prioritization' }).click();
+  await page.locator('.facet.on', { hasText: 'Prioritization' }).waitFor();
+  const cards = await page.locator('.learn-card').count();
+  assert.ok(cards > 0);
+  assert.equal(await page.locator('.learn-card').filter({ has: page.locator('.badge-outcome.hit', { hasText: 'Prioritization' }) }).count(), cards);
+
+  // Open a workshop and follow its "how to run it" content.
+  await page.locator('.learn-card').first().click();
+  await page.getByRole('heading', { name: 'How to run it' }).waitFor();
+  const workshopTitle = await page.locator('h1').innerText();
+
+  // Tag it on a story.
+  await page.goto(`${BASE}/`);
+  await page.locator('.project-card').first().click();
+  await page.locator('.panel-current .story', { hasText: 'Second story' }).locator('.story-name').click();
+  await page.getByLabel('Tag a workshop').fill(workshopTitle);
+  await page.locator('.workshop-chip', { hasText: workshopTitle }).waitFor();
+  await page.locator('.workshop-chip a').click();
+  await page.getByRole('heading', { name: 'Used in your stories' }).waitFor();
+  await page.getByRole('link', { name: 'Second story' }).waitFor();
+
+  assert.deepEqual(page.errors, []);
+});

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, type Me } from '../api';
 import { useAuth } from '../App';
 import { ErrorText } from '../components/ui';
+import { safeNextPath } from '../util';
 
 function AuthShell({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
@@ -22,8 +23,7 @@ function AuthShell({ title, children, footer }: { title: string; children: React
 
 function useNextPath() {
   const [params] = useSearchParams();
-  const next = params.get('next');
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  return safeNextPath(params.get('next'));
 }
 
 function useAfterLogin() {
@@ -49,6 +49,17 @@ export function LoginPage() {
     if (me) nav(next, { replace: true });
     else if (instance?.needs_setup) nav('/signup', { replace: true });
   }, [me, instance, nav, next]);
+  if (instance && !instance.auth.local_login) {
+    return (
+      <AuthShell title="Sign in">
+        <p>This server uses your organisation's single sign-on.</p>
+        <a className="btn primary block" href={next}>
+          Continue to sign-in
+        </a>
+        <p className="muted small">If you keep returning here, your identity provider did not sign you in. Contact your administrator.</p>
+      </AuthShell>
+    );
+  }
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);

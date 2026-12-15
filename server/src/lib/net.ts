@@ -129,3 +129,49 @@ export function guardedLookup(allowPrivate: boolean): net.LookupFunction {
     });
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// CIDR matching (trusted reverse proxies)
+
+export interface Cidr {
+  family: 4 | 6;
+  bytes: number[];
+  bits: number;
+}
+
+function ipBytes(ip: string): { family: 4 | 6; bytes: number[] } | null {
+  if (net.isIPv4(ip)) return { family: 4, bytes: ip.split('.').map(Number) };
+  if (net.isIPv6(ip)) {
+    const g = v6Groups(ip);
+    if (!g) return null;
+    // Treat IPv4-mapped IPv6 (::ffff:a.b.c.d, as Node reports IPv4 peers on dual-stack sockets) as IPv4.
+    if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return { family: 4, bytes: [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255] };
+    return { family: 6, bytes: g.flatMap((x) => [x >> 8, x & 255]) };
+  }
+  return null;
+}
+
+export function parseCidr(s: string): Cidr | null {
+  const [addr, len] = s.trim().split('/');
+  const ip = ipBytes(addr);
+  if (!ip) return null;
+  const max = ip.family === 4 ? 32 : 128;
+  const bits = len === undefined ? max : Number(len);
+  if (!Number.isInteger(bits) || bits < 0 || bits > max) return null;
+  return { ...ip, bits };
+}
+
+export function ipInCidrs(ip: string | undefined, cidrs: Cidr[]): boolean {
+  if (!ip) return false;
+  const a = ipBytes(ip);
+  if (!a) return false;
+  return cidrs.some((c) => {
+    if (c.family !== a.family) return false;
+    let bits = c.bits;
+    for (let i = 0; bits > 0; i++, bits -= 8) {
+      const mask = bits >= 8 ? 0xff : (0xff << (8 - bits)) & 0xff;
+      if ((a.bytes[i] & mask) !== (c.bytes[i] & mask)) return false;
+    }
+    return true;
+  });
+}

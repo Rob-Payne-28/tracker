@@ -17,6 +17,7 @@ import {
 import { searchStories } from '../services/search.js';
 import { listActivities, recordActivity } from '../services/activity.js';
 import { badRequest } from '../lib/errors.js';
+import { redactEmails } from '../services/people.js';
 import { now } from '../db/index.js';
 
 export async function storyRoutes(app: FastifyInstance) {
@@ -182,6 +183,7 @@ export async function storyRoutes(app: FastifyInstance) {
         current_state: s.current_state === 'unscheduled' ? 'unscheduled' : 'unstarted',
         estimate: s.estimate,
         label_ids: s.label_ids,
+        workshop_slugs: s.workshops.map((w) => w.slug),
         deadline: s.deadline,
         after_id: inProgress || s.current_state === 'accepted' ? undefined : s.id,
         tasks: s.tasks.map((t) => ({ description: t.description, complete: false })),
@@ -318,14 +320,14 @@ export async function storyRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
-      access(ctx, pid(req), req.user, 'viewer');
+      const a = access(ctx, pid(req), req.user, 'viewer');
       getStoryRow(ctx, sid(req), pid(req));
       const q = req.query as any;
       const limit = q.limit ?? 100;
       const offset = q.offset ?? 0;
       const { items, total } = listActivities(ctx, 'a.id IN (SELECT activity_id FROM activity_stories WHERE story_id = ?)', [sid(req)], limit, offset);
       paginate(reply, total, limit, offset, items.length);
-      return items;
+      return redactEmails(items, a.role !== null);
     },
   );
 

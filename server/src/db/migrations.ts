@@ -278,4 +278,16 @@ CREATE TABLE reviews (
 );
 CREATE INDEX reviews_story ON reviews(story_id);
 `,
+  /* 2: external identities for reverse-proxy single sign-on */ `
+ALTER TABLE users ADD COLUMN external_id TEXT;
+CREATE UNIQUE INDEX users_external_id ON users(external_id) WHERE external_id IS NOT NULL;
+`,
+  /* 3: workshops (learning section) tagged on stories */ `
+CREATE TABLE story_workshops (
+  story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+  workshop_slug TEXT NOT NULL,
+  PRIMARY KEY (story_id, workshop_slug)
+);
+CREATE INDEX story_workshops_slug ON story_workshops(workshop_slug);
+`,
 ];

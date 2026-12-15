@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Activity, type FileAttachment, type StoryFull, type StoryState, type StoryType } from '../api';
 import { useMe } from '../App';
+import { Link } from 'react-router-dom';
+import { useWorkshopIndex } from '../hooks';
 import { useProject } from './store';
 import { Avatar, ErrorText, InlineEdit, Markdown, Spinner, TypeIcon } from '../components/ui';
 import { cx, fileSize, fullTime, isEstimatable, pointScale, stateActions, STATES_FOR, timeAgo } from '../util';
@@ -211,6 +213,8 @@ export function StoryEditor({ storyId, onClose }: { storyId: number; onClose?: (
         <LabelsEditor story={story} save={save} ro={ro} />
       </section>
 
+      <WorkshopsEditor story={story} save={save} ro={ro} />
+
       {project.enable_tasks && <TasksSection story={story} base={base} call={call} ro={ro} />}
 
       <ReviewsSection story={story} base={base} call={call} ro={ro} />
@@ -319,6 +323,71 @@ function LabelsEditor({ story, save, ro }: { story: StoryFull; save: (p: Record<
         </>
       )}
     </div>
+  );
+}
+
+function WorkshopsEditor({ story, save, ro }: { story: StoryFull; save: (p: Record<string, unknown>) => Promise<void>; ro: boolean }) {
+  const index = useWorkshopIndex();
+  const [draft, setDraft] = useState('');
+  const current = story.workshops.map((w) => w.slug);
+  const add = (value: string) => {
+    const v = value.trim().toLowerCase();
+    const hit = index.find((w) => w.slug === v || w.title.toLowerCase() === v);
+    if (!hit || current.includes(hit.slug)) return;
+    setDraft('');
+    void save({ workshop_slugs: [...current, hit.slug] });
+  };
+  // The workshop list loads in the background; if a title was typed before it arrived, add it now.
+  useEffect(() => {
+    if (draft && index.some((w) => w.title === draft)) add(draft);
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (ro && story.workshops.length === 0) return null;
+  return (
+    <section className="editor-section">
+      <h4>
+        Workshops <Link className="link-btn small" to="/learn">browse</Link>
+      </h4>
+      <div className="chips">
+        {story.workshops.map((w) => (
+          <span key={w.slug} className="chip workshop-chip">
+            <Link to={`/learn/workshops/${w.slug}`} title="Open workshop guide">
+              📘 {w.title}
+            </Link>
+            {!ro && (
+              <button className="chip-x" aria-label={`Remove workshop ${w.title}`} onClick={() => save({ workshop_slugs: current.filter((s) => s !== w.slug) })}>
+                ×
+              </button>
+            )}
+          </span>
+        ))}
+        {!ro && (
+          <>
+            <input
+              className="label-input workshop-input"
+              list={`workshops-${story.id}`}
+              placeholder="Tag a workshop…"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                // Picking an option from the list adds it straight away.
+                if (index.some((w) => w.title === e.target.value)) add(e.target.value);
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && add(draft)}
+              aria-label="Tag a workshop"
+            />
+            <datalist id={`workshops-${story.id}`}>
+              {index
+                .filter((w) => !current.includes(w.slug))
+                .map((w) => (
+                  <option key={w.slug} value={w.title}>
+                    {w.phases.join(', ')}
+                  </option>
+                ))}
+            </datalist>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 

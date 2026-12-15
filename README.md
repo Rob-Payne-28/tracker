@@ -41,6 +41,11 @@ Tracker is one Node.js process with an embedded SQLite database. There are no ex
 **Insight**
 - **Analytics**: velocity history, burn-up, stories accepted by type, current-iteration breakdown, rejection counts and cycle time.
 
+**Learning**
+- A **Learn** section with the workshops, guides and learning paths from the [Labs Practices Site](https://github.com/Rob-Payne-28/labs-practices-site), shipped with Tracker.
+- Search workshops by **phase** or **purpose**: "Discovery" lists the workshops run during discovery first, and "prioritization" (or "prioritise") finds workshops whose purpose is prioritizing. Each result shows *why* it matched, so you don't have to open each workshop. You can also filter by outcome, remote-friendliness and length.
+- **Tag workshops on stories**, search stories with `workshop:event-storming`, and see from a workshop's page which of your stories use it.
+
 **Integration**
 - **REST API** for everything. The UI uses the same API. There's an OpenAPI 3.1 spec, interactive docs at `/api/docs`, and a written guide in [`docs/api.md`](docs/api.md).
 - **Webhooks**: every activity is POSTed as JSON and signed with HMAC-SHA256.
@@ -59,6 +64,15 @@ open http://localhost:3000
 ```
 
 Data is stored in the `tracker-data` volume. Set `BASE_URL` in `docker-compose.yml` to your public URL. For reverse proxies, email, backups and upgrades, see **[docs/self-hosting.md](docs/self-hosting.md)**.
+
+### LXC (Proxmox VE, Incus/LXD)
+
+Ready-made system container images, built by CI or by `sudo packaging/lxc/build.sh --test`. See **[docs/lxc.md](docs/lxc.md)**.
+
+```sh
+pct create 120 local:vztmpl/tracker-1.0.0-ubuntu-noble-amd64.tar.zst --unprivileged 1 --features nesting=1 --net0 name=eth0,bridge=vmbr0,ip=dhcp
+incus image import tracker-1.0.0-ubuntu-noble-amd64.incus.tar.xz --alias tracker && incus launch tracker tracker
+```
 
 ### From source
 
@@ -95,6 +109,10 @@ All configuration is through environment variables:
 | `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy |
 | `WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private, loopback or link-local addresses (blocked by default to prevent SSRF) |
 | `MAX_STREAMS_PER_USER` | `20` | Maximum number of simultaneous live-update connections per user |
+| `MAX_PENDING_UPLOADS` | `50` | Maximum uploads per user waiting to be attached to a comment |
+| `AUTH_PROXY_ENABLED` … | `false` | Single sign-on through Traefik `forwardAuth` (Authelia, Authentik, oauth2-proxy). See [docs/traefik.md](docs/traefik.md) |
+| `AUTH_LOCAL_LOGIN` | `true` | Set to `false` for SSO-only deployments |
+| `LEARNING_DIR` | `./learning` | Imported learning content (`catalog.json` + `assets/`) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `silent` |
 
 ## API
@@ -129,11 +147,24 @@ The test suite is designed to make refactoring safe:
 | `security.test.ts` | Mass assignment, SQL identifiers, CSRF, SSRF, headers, log redaction, sessions, throttling |
 | `workflow.test.ts` | The web UI's copy of the story workflow matches the server's |
 | `search.test.ts`, `api.test.ts`, `iterations.test.ts` | Behaviour of every search filter, the API end to end, and planning examples |
-| `e2e/smoke.test.mjs` | The production build in a real browser: setup, workflow, drag and drop, comments, live updates |
+| `e2e/smoke.test.mjs` | The production build in a real browser: setup, workflow, drag and drop, comments, live updates, the Learn section |
+| `auth-proxy.test.ts`, `learning.test.ts` | Traefik single sign-on (including spoofing from untrusted peers), and learning search and workshop tagging |
+| `packaging/lxc/smoke-test.sh` | The LXC image's contents, permissions and unit file, and Tracker running inside the image |
 
-CI (`.github/workflows/ci.yml`) runs all of these, checks the OpenAPI document is current, and builds and boots the Docker image.
+CI (`.github/workflows/ci.yml`) runs all of these and checks the OpenAPI document is current. It also builds and boots the Docker image, and builds the LXC images and boots one in Incus.
 
 See [docs/architecture.md](docs/architecture.md) for how the code is organised and where to extend it.
+
+### Updating the learning content
+
+The `learning/` directory is generated from a checkout of the Labs Practices Site:
+
+```sh
+git clone https://github.com/Rob-Payne-28/labs-practices-site ../labs-practices-site
+npm run import:learning -- ../labs-practices-site --optimize   # --optimize resizes images (needs ImageMagick)
+```
+
+Outcomes such as "Prioritization" are derived from each workshop's title, description, "why" and "when" text by rules at the top of `scripts/import-learning.mjs`. Edit them and re-import to tune the results. The content keeps its Apache-2.0 license; see `learning/NOTICE.md`.
 
 Layout:
 

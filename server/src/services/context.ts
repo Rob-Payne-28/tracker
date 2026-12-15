@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { Config } from '../config.js';
 import { Database } from '../db/index.js';
 import { Mailer } from './mailer.js';
+import { Learning } from './learning.js';
 
 export interface StreamEvent {
   type: 'activity' | 'notification' | 'project';
@@ -55,6 +56,7 @@ export class Ctx {
   readonly db: Database;
   readonly events = new EventBus();
   readonly streams: StreamRegistry;
+  readonly learning: Learning;
   readonly mailer: Mailer;
   private pending: (() => void)[] = [];
   private depth = 0;
@@ -84,6 +86,7 @@ export class Ctx {
     this.db = new Database(config.databaseFile);
     this.mailer = new Mailer(config);
     this.streams = new StreamRegistry(config.maxStreamsPerUser);
+    this.learning = Learning.load(config.learningDir);
   }
 
   /**

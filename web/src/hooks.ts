@@ -70,3 +70,26 @@ export function useFetch<T>(path: string | null, deps: unknown[] = []) {
   }, [load]);
   return { data, error, loading, reload: load, setData };
 }
+
+// ---- Workshop index (for tagging stories), fetched once per session
+export interface WorkshopRef {
+  slug: string;
+  title: string;
+  phases: string[];
+  outcomes: string[];
+}
+let workshopIndex: Promise<WorkshopRef[]> | null = null;
+export function useWorkshopIndex(): WorkshopRef[] {
+  const [list, setList] = useState<WorkshopRef[]>([]);
+  useEffect(() => {
+    workshopIndex ??= api
+      .get<{ results: WorkshopRef[] }>('/learn/workshops')
+      .then((r) => r.results.map(({ slug, title, phases, outcomes }) => ({ slug, title, phases, outcomes })))
+      .catch(() => {
+        workshopIndex = null;
+        return [];
+      });
+    void workshopIndex.then(setList);
+  }, []);
+  return list;
+}

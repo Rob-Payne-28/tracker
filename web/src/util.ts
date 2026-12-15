@@ -92,3 +92,20 @@ export const STATES_FOR: Record<string, Story['current_state'][]> = {
   chore: ['unscheduled', 'unstarted', 'started', 'accepted'],
   release: ['unscheduled', 'unstarted', 'accepted'],
 };
+
+/**
+ * Where to go after signing in. Only same-site absolute paths are allowed: anything a browser could
+ * read as another origin ("//host", "/\\host", schemes) or that contains control characters falls back to "/".
+ */
+export function safeNextPath(next: string | null | undefined): string {
+  if (!next || typeof next !== 'string') return '/';
+  if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/';
+  if (/[\u0000-\u001f\u007f]|%0[0-9a-f]|%1[0-9a-f]|%7f/i.test(next)) return '/';
+  try {
+    const u = new URL(next, 'https://tracker.invalid');
+    if (u.origin !== 'https://tracker.invalid') return '/';
+  } catch {
+    return '/';
+  }
+  return next;
+}

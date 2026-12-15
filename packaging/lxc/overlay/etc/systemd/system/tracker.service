@@ -1,0 +1,24 @@
+[Unit]
+Description=Tracker — agile project tracker
+Documentation=https://github.com/Rob-Payne-28/tracker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tracker
+Group=tracker
+WorkingDirectory=/opt/tracker
+EnvironmentFile=/etc/tracker/tracker.env
+ExecStart=/usr/local/bin/node --disable-warning=ExperimentalWarning /opt/tracker/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+UMask=0027
+LimitNOFILE=65536
+# Hardening that works in unprivileged containers without nesting. With nesting enabled
+# (the Proxmox default for new containers), add more in a drop-in, e.g.
+#   systemctl edit tracker  →  ProtectSystem=strict / ReadWritePaths=/var/lib/tracker / PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

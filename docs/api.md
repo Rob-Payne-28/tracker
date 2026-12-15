@@ -225,6 +225,19 @@ GET /projects/1/activity?since_version=1234
 
 ---
 
+## Learning section
+
+`GET /learn/workshops?query=…` searches workshops by what they're for:
+
+- **Ranking:** every word must match. A match on a workshop's **phase** (Kickoff, Discovery, Framing, Inception, Scoping, Delivery, Transition, Modernization) or **outcome** (Prioritization, Alignment, User research, …) ranks highest, then title, then summary / why / when, then the body.
+- **Spelling:** words are stemmed, so `prioritise`, `prioritizing` and `prioritization` are equivalent.
+- **Filters:** `phase:discovery`, `outcome:"user research"`, `remote:true`, `max:60`, or the matching query parameters (`phase`, `outcome`, `remote`, `max_minutes`).
+- **Match reasons:** each result has `matches: [{ field, label, text }]` explaining why it matched, with a snippet for text fields. Facet counts come back in `facets`.
+
+`GET /learn/workshops/{slug}` returns the full workshop plus `used_in`: stories in your projects tagged with it. Guides and learning paths work the same way under `/learn/guides` and `/learn/paths`.
+
+To tag a story with workshops, set `workshop_slugs` on story create or update (it replaces the list). Stories return `workshops: [{ slug, title }]`, and story search supports `workshop:event-storming` (a slug or part of a title).
+
 ## Search query language
 
 `GET /projects/{id}/search?query=…` returns `{ stories, epics, total_hits, total_points, total_points_completed }`. The same syntax works in `GET /projects/{id}/stories?filter=…`.
@@ -234,6 +247,7 @@ GET /projects/1/activity?since_version=1234
 | `login page` | Every word must appear in the name, description, comments, tasks or labels |
 | `"exact phrase"` | A phrase match |
 | `label:ui` / `label:"needs design"` | Has the label. Separate alternatives with commas: `label:ui,api` |
+| `workshop:event-storming` | Tagged with a learning-section workshop (slug or part of its title) |
 | `type:bug` | `feature`, `bug`, `chore` or `release` |
 | `state:started` | Any state. `state:done` means accepted |
 | `owner:me` / `owner:jd` | Owner, matched by `me`, username, initials, name or email |

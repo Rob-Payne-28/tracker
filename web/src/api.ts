@@ -69,6 +69,7 @@ export interface Story {
   follower_ids: number[];
   label_ids: number[];
   labels: Label[];
+  workshops: { slug: string; title: string }[];
   deadline: string | null;
   accepted_at: string | null;
   started_at: string | null;
@@ -214,6 +215,51 @@ export interface Webhook {
   last_status: number | null;
   last_error: string | null;
   last_delivered_at: string | null;
+}
+
+export interface MatchReason {
+  field: string;
+  label: string;
+  text: string;
+}
+export interface Facet {
+  name: string;
+  count: number;
+}
+export interface WorkshopSummary {
+  kind: 'workshop';
+  slug: string;
+  title: string;
+  description: string;
+  phases: string[];
+  outcomes: string[];
+  remote_friendly: boolean;
+  length: string | null;
+  duration_minutes: number | null;
+  participants: string | null;
+  cover_url: string | null;
+  why: string[];
+  when: string[];
+  score: number;
+  matches: MatchReason[];
+}
+export interface WorkshopFull extends Omit<WorkshopSummary, 'score' | 'matches'> {
+  tags: string[];
+  what: string[];
+  miro_template_url: string | null;
+  body: string;
+  updated: string | null;
+  used_in: { story_id: number; project_id: number; project_name: string; name: string; current_state: string }[];
+}
+export interface DocSummary {
+  kind: 'guide' | 'learning_path';
+  slug: string;
+  title: string;
+  description: string;
+  topic?: string | null;
+  pages?: number;
+  score: number;
+  matches: MatchReason[];
 }
 
 export class ApiError extends Error {

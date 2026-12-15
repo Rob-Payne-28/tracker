@@ -56,3 +56,44 @@ jobs:
           curl -fsS -o /dev/null http://localhost:3000/api/docs
       - if: failure()
         run: docker logs tracker
+
+  lxc:
+    name: LXC image builds, passes smoke tests and boots in Incus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y mmdebstrap zstd xz-utils
+      - name: Build images (with root-filesystem smoke test)
+        run: sudo env "PATH=$PATH" packaging/lxc/build.sh --test
+      - name: Smoke-test the shipped Proxmox template
+        run: sudo packaging/lxc/smoke-test.sh dist/lxc/*.tar.zst
+      - name: Boot the Incus image as a system container
+        run: |
+          sudo apt-get install -y incus
+          # Docker on the runner drops forwarded traffic, which breaks the Incus bridge.
+          sudo iptables -P FORWARD ACCEPT || true
+          sudo incus admin init --minimal
+          sudo incus image import dist/lxc/*.incus.tar.xz --alias tracker
+          sudo incus launch tracker t1
+          for i in $(seq 1 90); do
+            if sudo incus exec t1 -- curl -fsS http://localhost:3000/healthz; then break; fi
+            sleep 2
+          done
+          sudo incus exec t1 -- systemctl is-active tracker
+          sudo incus exec t1 -- curl -fsS http://localhost:3000/api/v1/instance
+          sudo incus exec t1 -- test -f /var/lib/tracker/tracker.db
+      - if: failure()
+        run: |
+          sudo incus exec t1 -- journalctl -u tracker --no-pager -n 100 || true
+          sudo incus info t1 --show-log || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracker-lxc-images
+          path: dist/lxc/
+          retention-days: 14

@@ -22,8 +22,10 @@ import { personalRoutes } from './routes/personal.js';
 import { attachmentRoutes } from './routes/attachments.js';
 import { adminRoutes } from './routes/admin.js';
 import { integrationRoutes } from './routes/integrations.js';
+import { learningRoutes } from './routes/learning.js';
 import { startMaintenance } from './services/maintenance.js';
 import { webhookSink } from './services/webhooks.js';
+import { proxyIdentity, resolveProxyUser } from './services/proxyauth.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -106,15 +108,18 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<Fastify
     req.user = auth.user;
     // CSRF: browsers attach the session cookie to cross-site requests, so cookie-authenticated
     // mutations must come from our own origin. Token-authenticated API clients are unaffected.
-    if (auth.via === 'cookie' && !SAFE_METHODS.has(req.method) && !sameOrigin(req, config.baseUrl)) {
+    if ((auth.via === 'cookie' || auth.via === 'proxy') && !SAFE_METHODS.has(req.method) && !sameOrigin(req, config.baseUrl)) {
       throw new ApiError(403, 'csrf_rejected', 'Cross-site request rejected.', 'Send requests from the Tracker web app, or authenticate with an API token.');
     }
   });
 
+  const isHttps = config.baseUrl.startsWith('https://');
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     if (!req.url.startsWith('/api/docs')) reply.header('X-Frame-Options', 'DENY');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    if (isHttps) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     return payload;
   });
 
@@ -161,6 +166,7 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<Fastify
       await attachmentRoutes(api);
       await adminRoutes(api);
       await integrationRoutes(api);
+      await learningRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -187,7 +193,7 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<Fastify
 
 interface Auth {
   user: User | null;
-  via: 'token' | 'cookie' | null;
+  via: 'token' | 'proxy' | 'cookie' | null;
 }
 
 function authenticate(ctx: Ctx, req: FastifyRequest): Auth {
@@ -200,6 +206,8 @@ function authenticate(ctx: Ctx, req: FastifyRequest): Auth {
     if (!u) throw unauthenticated('Invalid API token.');
     return { user: u, via: 'token' };
   }
+  const identity = proxyIdentity(ctx, req);
+  if (identity) return { user: resolveProxyUser(ctx, identity), via: 'proxy' };
   const session = req.cookies?.[SESSION_COOKIE];
   if (session) {
     const u = ctx.db.get<User>(

@@ -150,3 +150,86 @@ test('live event streams are capped per user', async () => {
   const r = await u.req('GET', '/events');
   assert.equal(r.status, 429);
 });
+
+// ---------------------------------------------------------------------------------------- round 2
+
+test('public projects do not expose member email addresses to non-members', async () => {
+  const pub = await owner.post('/projects', { name: 'Public One', public: true });
+  await owner.post(`/projects/${pub.id}/stories`, { name: 'visible story' });
+  const outsider = await signup(app, 'Public Outsider');
+  for (const client of [null, outsider]) {
+    const get = async (u: string) => {
+      const res = await app.inject({ method: 'GET', url: `/api/v1${u}`, headers: client ? { 'x-trackertoken': client.token } : {} });
+      assert.equal(res.statusCode, 200, u);
+      return res.body;
+    };
+    for (const u of [`/projects/${pub.id}/memberships`, `/projects/${pub.id}/activity`]) {
+      assert.ok(!(await get(u)).includes(owner.user.email), `${u} leaks email to ${client ? 'non-member' : 'anonymous'}`);
+    }
+  }
+  // Members still see their teammates' emails.
+  const ms = await owner.get(`/projects/${pub.id}/memberships`);
+  assert.equal(ms[0].person.email, owner.user.email);
+});
+
+test('password reset requests are rate limited (mailbox flooding)', async () => {
+  const statuses: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    statuses.push((await app.inject({ method: 'POST', url: '/api/v1/auth/password_reset', payload: { email: 'victim@example.com' }, remoteAddress: '10.9.9.1' })).statusCode);
+  }
+  assert.ok(statuses.slice(0, 5).every((s) => s === 200));
+  assert.equal(statuses.at(-1), 429);
+});
+
+test('sign-ups are rate limited per address', async () => {
+  let last = 0;
+  for (let i = 0; i < 25; i++) {
+    last = (await app.inject({ method: 'POST', url: '/api/v1/auth/signup', payload: { name: `Bulk ${i}`, email: `bulk${i}@example.com`, password: 'password123' }, remoteAddress: '10.9.9.2' })).statusCode;
+  }
+  assert.equal(last, 429);
+});
+
+test('invitation tokens cannot be brute-forced quickly', async () => {
+  let last = 0;
+  for (let i = 0; i < 40; i++) last = (await app.inject({ method: 'GET', url: `/api/v1/auth/invitation/guess${i}`, remoteAddress: '10.9.9.3' })).statusCode;
+  assert.equal(last, 429);
+});
+
+test('unattached uploads per user are capped (disk exhaustion)', async () => {
+  const cap = app.ctx.config.maxPendingUploads;
+  const boundary = 'cap';
+  const body = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--${boundary}--\r\n`;
+  let last = 0;
+  for (let i = 0; i <= cap; i++) {
+    last = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/projects/${pid}/uploads`,
+        headers: { 'x-trackertoken': owner.token, 'content-type': `multipart/form-data; boundary=${boundary}` },
+        payload: body,
+      })
+    ).statusCode;
+  }
+  assert.equal(last, 429);
+});
+
+test('HTTPS deployments send HSTS and a restrictive Permissions-Policy', async () => {
+  const https = await (await import('./helpers.js')).testApp({ baseUrl: 'https://tracker.example.com' });
+  try {
+    const res = await https.inject({ method: 'GET', url: '/api/v1/instance' });
+    assert.match(String(res.headers['strict-transport-security']), /max-age=\d+/);
+    assert.match(String(res.headers['permissions-policy']), /camera=\(\)/);
+  } finally {
+    await https.cleanup();
+  }
+  const res = await app.inject({ method: 'GET', url: '/api/v1/instance' });
+  assert.equal(res.headers['strict-transport-security'], undefined, 'no HSTS on plain-HTTP deployments');
+});
+
+test('post-login redirect only allows same-site paths', async () => {
+  const { safeNextPath } = await import('../../web/src/util.js');
+  for (const bad of ['//evil.example', '/\\evil.example', '/\\/evil.example', 'https://evil.example', 'javascript:alert(1)', '/%0d%0aSet-Cookie', '', null]) {
+    assert.equal(safeNextPath(bad as any), '/', String(bad));
+  }
+  assert.equal(safeNextPath('/projects/1/stories/2?x=1'), '/projects/1/stories/2?x=1');
+});

@@ -82,6 +82,7 @@ export const TAGS = [
   { name: 'Webhooks', description: 'Outgoing activity webhooks' },
   { name: 'Integrations', description: 'Source control commit linking' },
   { name: 'Import & export', description: 'CSV import and export' },
+  { name: 'Learning', description: 'Workshops, guides and learning paths; search by phase, outcome or purpose' },
   { name: 'Realtime', description: 'Server-Sent Events stream' },
   { name: 'Administration', description: 'Instance administration (admins only)' },
 ];

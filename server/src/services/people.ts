@@ -22,6 +22,24 @@ export function personJson(u: Pick<User, 'id' | 'name' | 'email' | 'initials' | 
   return { kind: 'person', id: u.id, name: u.name, email: u.email, initials: u.initials, username: u.username };
 }
 
+/**
+ * Blank out email addresses in a response for callers who are not members of the project (anonymous
+ * visitors or non-members reading a public project). Members still see their teammates' emails.
+ */
+export function redactEmails<T>(value: T, visible: boolean): T {
+  if (visible) return value;
+  const walk = (v: any): any => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const out: any = {};
+      for (const [k, x] of Object.entries(v)) out[k] = k === 'email' && typeof x === 'string' ? '' : walk(x);
+      return out;
+    }
+    return v;
+  };
+  return walk(value);
+}
+
 export function meJson(u: User) {
   return {
     ...personJson(u),

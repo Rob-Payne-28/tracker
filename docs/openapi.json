@@ -112,6 +112,7 @@
             "type": "string"
           },
           "email": {
+            "description": "Empty when the caller is not a member of the project (e.g. anonymous visitors of a public project)",
             "type": "string"
           },
           "initials": {
@@ -507,6 +508,7 @@
           "follower_ids",
           "label_ids",
           "labels",
+          "workshops",
           "deadline",
           "accepted_at",
           "started_at",
@@ -668,6 +670,25 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Label"
+            }
+          },
+          "workshops": {
+            "description": "Workshops from the learning section tagged on this story",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "slug",
+                "title"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
             }
           },
           "deadline": {
@@ -1193,6 +1214,7 @@
           "follower_ids",
           "label_ids",
           "labels",
+          "workshops",
           "deadline",
           "accepted_at",
           "started_at",
@@ -1358,6 +1380,25 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Label"
+            }
+          },
+          "workshops": {
+            "description": "Workshops from the learning section tagged on this story",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "slug",
+                "title"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
             }
           },
           "deadline": {
@@ -2143,7 +2184,8 @@
                     "version",
                     "signup_allowed",
                     "needs_setup",
-                    "email_enabled"
+                    "email_enabled",
+                    "auth"
                   ],
                   "properties": {
                     "version": {
@@ -2158,6 +2200,35 @@
                     },
                     "email_enabled": {
                       "type": "boolean"
+                    },
+                    "auth": {
+                      "type": "object",
+                      "required": [
+                        "local_login",
+                        "proxy",
+                        "logout_url"
+                      ],
+                      "properties": {
+                        "local_login": {
+                          "description": "Email/password sign-in, sign-up and password reset are available",
+                          "type": "boolean"
+                        },
+                        "proxy": {
+                          "description": "Single sign-on through a reverse proxy (e.g. Traefik forwardAuth) is enabled",
+                          "type": "boolean"
+                        },
+                        "logout_url": {
+                          "description": "Where to send the browser after signing out (identity provider logout)",
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      }
                     }
                   }
                 }
@@ -2543,6 +2614,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "get": {
+        "summary": "Forward-auth check (Traefik)",
+        "tags": [
+          "Account"
+        ],
+        "description": "Lets a reverse proxy protect other services behind a Tracker sign-in. Configure it as a Traefik `forwardAuth` address. It returns 200 with identity headers (`X-Tracker-User`, `X-Tracker-Email`, `X-Tracker-Name`, `X-Tracker-Admin`) when the request carries a valid Tracker session cookie or API token, 401 when it doesn't, and 403 when `admin=true` is set and the user is not an administrator. List the headers in `authResponseHeaders` to pass them to the protected service.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "admin",
+            "required": false,
+            "description": "Require an instance administrator"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "user"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "user": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -5032,6 +5157,13 @@
                       ]
                     }
                   },
+                  "workshop_slugs": {
+                    "description": "Replaces the tagged workshops (slugs from GET /learn/workshops)",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "deadline": {
                     "anyOf": [
                       {
@@ -5369,6 +5501,13 @@
                           }
                         }
                       ]
+                    }
+                  },
+                  "workshop_slugs": {
+                    "description": "Replaces the tagged workshops (slugs from GET /learn/workshops)",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
                     }
                   },
                   "deadline": {
@@ -9660,6 +9799,1050 @@
           }
         }
       }
+    },
+    "/api/v1/learn": {
+      "get": {
+        "summary": "Learning section overview",
+        "tags": [
+          "Learning"
+        ],
+        "description": "Vocabularies (phases, outcomes) and counts for the imported learning content, plus its source and license.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "source",
+                    "phases",
+                    "outcomes",
+                    "counts"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "repository",
+                        "commit",
+                        "license"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "repository": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "commit": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "license": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "phases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "count"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "outcomes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "count"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "required": [
+                        "workshops",
+                        "guides",
+                        "paths"
+                      ],
+                      "properties": {
+                        "workshops": {
+                          "type": "integer"
+                        },
+                        "guides": {
+                          "type": "integer"
+                        },
+                        "paths": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learn/workshops": {
+      "get": {
+        "summary": "Search workshops",
+        "tags": [
+          "Learning"
+        ],
+        "description": "Free text (stemmed, every word must match): phases and outcomes rank highest, then title, then summary / why / when, then the body. Filters: `phase:discovery`, `outcome:prioritization` (quote multi-word values: `outcome:\"user research\"`), `remote:true`, `max:60` (fits in 60 minutes). Each result lists the reasons it matched.",
+        "parameters": [
+          {
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "query",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "description": "Comma separated phases"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "description": "Comma separated outcomes"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "remote",
+            "required": false
+          },
+          {
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "max_minutes",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total",
+                    "results",
+                    "facets"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "slug",
+                          "title",
+                          "description",
+                          "phases",
+                          "outcomes",
+                          "remote_friendly",
+                          "length",
+                          "duration_minutes",
+                          "participants",
+                          "cover_url",
+                          "why",
+                          "when",
+                          "score",
+                          "matches"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "workshop"
+                            ]
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "phases": {
+                            "description": "Engagement phases the workshop is typically run in (Kickoff, Discovery, Framing, …)",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "outcomes": {
+                            "description": "What the workshop helps achieve (derived from its purpose at import time)",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "remote_friendly": {
+                            "type": "boolean"
+                          },
+                          "length": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "duration_minutes": {
+                            "description": "Upper bound of the typical length, in minutes",
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "integer"
+                              }
+                            ]
+                          },
+                          "participants": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "cover_url": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "why": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "when": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "score": {
+                            "type": "number"
+                          },
+                          "matches": {
+                            "description": "Why this workshop matched the query",
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "field",
+                                "label",
+                                "text"
+                              ],
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "facets": {
+                      "type": "object",
+                      "required": [
+                        "phases",
+                        "outcomes"
+                      ],
+                      "properties": {
+                        "phases": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "count"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "outcomes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "count"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learn/workshops/{slug}": {
+      "get": {
+        "summary": "Get a workshop",
+        "tags": [
+          "Learning"
+        ],
+        "description": "Full workshop, including how to run it and the stories in your projects tagged with it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "slug",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "slug",
+                    "title",
+                    "description",
+                    "phases",
+                    "outcomes",
+                    "remote_friendly",
+                    "length",
+                    "duration_minutes",
+                    "participants",
+                    "cover_url",
+                    "tags",
+                    "why",
+                    "when",
+                    "what",
+                    "miro_template_url",
+                    "body",
+                    "updated",
+                    "used_in"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "workshop"
+                      ]
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "phases": {
+                      "description": "Engagement phases the workshop is typically run in (Kickoff, Discovery, Framing, …)",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "outcomes": {
+                      "description": "What the workshop helps achieve (derived from its purpose at import time)",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "remote_friendly": {
+                      "type": "boolean"
+                    },
+                    "length": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "duration_minutes": {
+                      "description": "Upper bound of the typical length, in minutes",
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    "participants": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "cover_url": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "why": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "when": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "what": {
+                      "description": "Materials (Markdown)",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "miro_template_url": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "body": {
+                      "description": "How to run it (Markdown)",
+                      "type": "string"
+                    },
+                    "updated": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "used_in": {
+                      "description": "Stories in your projects tagged with this workshop",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "story_id",
+                          "project_id",
+                          "project_name",
+                          "name",
+                          "current_state"
+                        ],
+                        "properties": {
+                          "story_id": {
+                            "type": "integer"
+                          },
+                          "project_id": {
+                            "type": "integer"
+                          },
+                          "project_name": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "current_state": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learn/guides": {
+      "get": {
+        "summary": "Search guides",
+        "tags": [
+          "Learning"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "query",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "slug",
+                      "title",
+                      "description",
+                      "score",
+                      "matches"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "slug": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "topic": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "pages": {
+                        "type": "integer"
+                      },
+                      "score": {
+                        "type": "number"
+                      },
+                      "matches": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "field",
+                            "label",
+                            "text"
+                          ],
+                          "properties": {
+                            "field": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learn/guides/{slug}": {
+      "get": {
+        "summary": "Get a guide",
+        "tags": [
+          "Learning"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "slug",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "slug",
+                    "title",
+                    "description",
+                    "topic",
+                    "authors",
+                    "body",
+                    "updated"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "guide"
+                      ]
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "topic": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "authors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "updated": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learn/paths": {
+      "get": {
+        "summary": "Search learning paths",
+        "tags": [
+          "Learning"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "query",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "slug",
+                      "title",
+                      "description",
+                      "score",
+                      "matches"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "slug": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "topic": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "pages": {
+                        "type": "integer"
+                      },
+                      "score": {
+                        "type": "number"
+                      },
+                      "matches": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "field",
+                            "label",
+                            "text"
+                          ],
+                          "properties": {
+                            "field": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learn/paths/{slug}": {
+      "get": {
+        "summary": "Get a learning path",
+        "tags": [
+          "Learning"
+        ],
+        "description": "The overview and every chapter, in order.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "slug",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "slug",
+                    "title",
+                    "description",
+                    "experience",
+                    "duration_minutes",
+                    "tags",
+                    "body",
+                    "pages"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "learning_path"
+                      ]
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "experience": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "duration_minutes": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "pages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "slug",
+                          "title",
+                          "description",
+                          "body"
+                        ],
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "servers": [
@@ -9763,6 +10946,10 @@
     {
       "name": "Import & export",
       "description": "CSV import and export"
+    },
+    {
+      "name": "Learning",
+      "description": "Workshops, guides and learning paths; search by phase, outcome or purpose"
     },
     {
       "name": "Realtime",

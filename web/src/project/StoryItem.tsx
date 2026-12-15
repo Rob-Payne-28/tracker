@@ -91,6 +91,11 @@ export function StoryPreview({ story: s, zone, highlight }: { story: Story; zone
             ☑{s.tasks_completed}/{s.tasks_total}
           </span>
         )}
+        {s.workshops.length > 0 && (
+          <span className="meta-icon" title={`Workshops: ${s.workshops.map((w) => w.title).join(', ')}`}>
+            📘{s.workshops.length}
+          </span>
+        )}
         {s.reviews_total > 0 && (
           <span className={cx('meta-icon', s.reviews_passed === s.reviews_total && 'ok')} title="Reviews passed">
             ✔{s.reviews_passed}/{s.reviews_total}
